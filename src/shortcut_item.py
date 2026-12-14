@@ -1,9 +1,22 @@
-from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QMenu, QAction, QInputDialog, QMessageBox
+from PyQt5.QtWidgets import (QWidget, QLabel, QVBoxLayout, QMenu, QAction,
+                             QInputDialog, QMessageBox, QApplication)
 from PyQt5.QtCore import Qt, QSize, pyqtSignal, QMimeData, QPoint, QTimer
 from PyQt5.QtGui import QPixmap, QPainter, QFontMetrics, QDrag, QColor, QBrush
 
 from .shortcut import get_shortcut_icon, launch_shortcut, open_shortcut_location, rename_shortcut
 from .config import ICON_SIZE, SMALL_ICON_SIZE, ALL_SHORTCUTS_ID
+
+
+def ui_scale():
+    """系统 DPI 相对 96 的倍数（175% 缩放返回 1.75）。
+
+    程序没有开启 Qt 的高 DPI 界面缩放，几何尺寸单位就是物理像素；
+    字号用 pt 定义会随系统缩放变大，所以图标、文字区、间距也要按同一
+    比例放大，否则文字会把固定尺寸的盒子撑破（名称被裁）。"""
+    screen = QApplication.primaryScreen()
+    if screen is None:
+        return 1.0
+    return max(1.0, screen.logicalDotsPerInch() / 96.0)
 
 
 class ShortcutItem(QWidget):
@@ -24,6 +37,12 @@ class ShortcutItem(QWidget):
         self.icon_size = icon_size
         self.show_name = show_name
         self._drag_start_pos = None
+        # 按系统缩放放大图标/文字区（字号用 pt 会自动放大，盒子要跟上）
+        self._scale = ui_scale()
+        self._px_icon = max(1, int(round(icon_size * self._scale)))
+        self._pad = int(round(8 * self._scale))
+        self._pad_small = int(round(4 * self._scale))
+        self._name_width = self._px_icon + self._pad
 
         self.setFixedSize(self._calc_size())
         self.setCursor(Qt.PointingHandCursor)
@@ -32,29 +51,30 @@ class ShortcutItem(QWidget):
         self._init_ui()
 
     def _calc_size(self):
-        """计算组件尺寸：图标 + 文字区域"""
+        """计算组件尺寸：图标 + 文字区域（按系统缩放比例放大）"""
         if self.show_name:
-            width = self.icon_size + 16  # 左右各8px边距
-            height = self.icon_size + 40 + 8  # 图标 + 两行文字 + 底部边距
+            width = self._px_icon + self._pad * 2  # 左右各 pad 边距
+            height = self._px_icon + int(round(40 * self._scale)) + self._pad
         else:
-            width = self.icon_size + 16
-            height = self.icon_size + 16  # 上下各8px
+            width = self._px_icon + self._pad * 2
+            height = self._px_icon + self._pad * 2
         return QSize(width, height)
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
         if self.show_name:
-            layout.setContentsMargins(8, 8, 8, 4)
-            layout.setSpacing(4)
+            layout.setContentsMargins(self._pad, self._pad, self._pad,
+                                      self._pad_small)
+            layout.setSpacing(self._pad_small)
         else:
-            layout.setContentsMargins(8, 8, 8, 8)
+            layout.setContentsMargins(self._pad, self._pad, self._pad, self._pad)
             layout.setSpacing(0)
         layout.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
 
         # 图标（先显示占位，异步加载真实图标）
         self.icon_label = QLabel(self)
         self.icon_label.setAlignment(Qt.AlignCenter)
-        self.icon_label.setFixedSize(self.icon_size, self.icon_size)
+        self.icon_label.setFixedSize(self._px_icon, self._px_icon)
         self.icon_label.setScaledContents(True)
         self.icon_label.setAttribute(Qt.WA_TranslucentBackground)
         self._set_placeholder_icon()
@@ -65,7 +85,7 @@ class ShortcutItem(QWidget):
             self.name_label = QLabel(self)
             self.name_label.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
             self.name_label.setWordWrap(False)
-            self.name_label.setFixedWidth(self.icon_size + 8)
+            self.name_label.setFixedWidth(self._name_width)
             self.name_label.setAttribute(Qt.WA_TranslucentBackground)
             self._update_name()
             layout.addWidget(self.name_label)
@@ -78,16 +98,17 @@ class ShortcutItem(QWidget):
 
     def _set_placeholder_icon(self):
         """显示占位图标"""
-        pixmap = QPixmap(self.icon_size, self.icon_size)
+        pixmap = QPixmap(self._px_icon, self._px_icon)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setBrush(QBrush(QColor("#E0E0E0")))
         painter.setPen(Qt.NoPen)
-        margin = int(self.icon_size * 0.2)
+        margin = int(self._px_icon * 0.2)
         painter.drawRoundedRect(
-            margin, margin, self.icon_size - 2 * margin, self.icon_size - 2 * margin,
-            int(self.icon_size * 0.1), int(self.icon_size * 0.1)
+            margin, margin,
+            self._px_icon - 2 * margin, self._px_icon - 2 * margin,
+            int(self._px_icon * 0.1), int(self._px_icon * 0.1)
         )
         painter.end()
         self.icon_label.setPixmap(pixmap)
@@ -101,7 +122,7 @@ class ShortcutItem(QWidget):
             # 防止快速刷新时对象已被删除导致崩溃
             if self._is_deleted():
                 return
-            pixmap = get_shortcut_icon(self.shortcut_path, self.icon_size)
+            pixmap = get_shortcut_icon(self.shortcut_path, self._px_icon)
             if self._is_deleted():
                 return
             self.icon_label.setPixmap(pixmap)
@@ -122,7 +143,7 @@ class ShortcutItem(QWidget):
         text = self.display_name
 
         line_height = fm.height()
-        max_width = self.icon_size + 8
+        max_width = self._name_width
 
         # 第一行
         first_line = ""
@@ -154,7 +175,7 @@ class ShortcutItem(QWidget):
             display_text = first_line
 
         self.name_label.setText(display_text)
-        self.name_label.setStyleSheet("color: #333; font-size: 12px;")
+        self.name_label.setStyleSheet("color: #333; font-size: 9pt;")
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

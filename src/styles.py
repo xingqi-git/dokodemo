@@ -15,14 +15,15 @@ QWidget#titleBar {
 
 QLabel#titleLabel {
     color: #333;
-    font-size: 13px;
+    /* 用 pt 而非 px：pt 会随系统缩放（DPI）放大，px 是固定物理像素不缩放 */
+    font-size: 10pt;
     font-weight: bold;
     padding-left: 16px;
 }
 
 QLabel#dirLabel {
     color: #888;
-    font-size: 12px;
+    font-size: 9pt;
 }
 
 /* 标题栏按钮 — 最小化 / 最大化 / 关闭 */
@@ -30,7 +31,7 @@ QPushButton#titleBtn {
     background-color: transparent;
     border: none;
     color: #333;
-    font-size: 12px;
+    font-size: 9pt;
     width: 46px;
     height: 36px;
     border-radius: 0px;
@@ -55,7 +56,7 @@ QPushButton#titleIconBtn {
     background-color: transparent;
     border: none;
     color: #333;
-    font-size: 14px;
+    font-size: 10.5pt;
     width: 46px;
     height: 36px;
     border-radius: 0px;
@@ -101,7 +102,7 @@ QLineEdit {
     border: 1px solid #D0D0D0;
     border-radius: 6px;
     padding: 6px 10px;
-    font-size: 13px;
+    font-size: 10pt;
     background: white;
 }
 
@@ -120,7 +121,7 @@ QMenu {
 QMenu::item {
     padding: 8px 24px;
     border-radius: 4px;
-    font-size: 13px;
+    font-size: 10pt;
     color: #333;
 }
 
@@ -142,7 +143,7 @@ QInputDialog, QMessageBox {
 
 QInputDialog QLabel, QMessageBox QLabel {
     color: #333;
-    font-size: 13px;
+    font-size: 10pt;
 }
 
 QInputDialog QPushButton, QMessageBox QPushButton {
@@ -151,7 +152,7 @@ QInputDialog QPushButton, QMessageBox QPushButton {
     border: none;
     border-radius: 4px;
     padding: 6px 20px;
-    font-size: 13px;
+    font-size: 10pt;
     min-height: 28px;
     min-width: 70px;
 }
@@ -167,7 +168,7 @@ QInputDialog QPushButton:pressed, QMessageBox QPushButton:pressed {
 /* ========== 分组区域 ========== */
 QLabel#sectionTitle {
     color: #333;
-    font-size: 14px;
+    font-size: 10.5pt;
     font-weight: bold;
 }
 

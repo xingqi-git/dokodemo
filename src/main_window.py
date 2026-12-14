@@ -18,6 +18,7 @@ from .config import (
 )
 from .shortcut import scan_shortcuts, clear_icon_cache
 from .groups_container import GroupsContainer
+from .shortcut_item import ui_scale
 from .styles import GLOBAL_QSS
 from .app_icon import get_app_icon
 from . import autostart
@@ -186,13 +187,13 @@ class TrayMenuItem(QWidget):
         layout.setSpacing(8)
 
         self._text_label = QLabel(text, self)
-        self._text_label.setStyleSheet("font-size: 13px; color: #333; background: transparent;")
+        self._text_label.setStyleSheet("font-size: 10pt; color: #333; background: transparent;")
         layout.addWidget(self._text_label)
 
         # 对勾紧跟文字（固定占位，避免勾选时文字/宽度跳动），剩余空间留在右侧
         self._check_label = QLabel(self)
         self._check_label.setObjectName("checkLabel")
-        self._check_label.setFixedWidth(14)
+        self._check_label.setFixedWidth(max(14, int(round(14 * ui_scale()))))
         self._check_label.setAlignment(Qt.AlignCenter)
         check_font = QFont(self.font())
         check_font.setBold(True)
@@ -340,7 +341,8 @@ class MainWindow(QWidget):
         # 目录显示（占满标题和按钮之间的所有空间）
         self.dir_label = QLabel("未设置目录", self.title_bar)
         self.dir_label.setObjectName("dirLabel")
-        self.dir_label.setStyleSheet("color: #666; font-size: 12px; padding-left: 8px;")
+        # 用 pt 让字号跟随系统缩放（px 是固定像素，不会随 DPI 变大）
+        self.dir_label.setStyleSheet("color: #666; font-size: 9pt; padding-left: 8px;")
         self.dir_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         title_layout.addWidget(self.dir_label, 1)
 

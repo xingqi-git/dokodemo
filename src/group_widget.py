@@ -3,8 +3,8 @@ from PyQt5.QtWidgets import (
     QMenu, QAction, QInputDialog, QFrame, QMessageBox,
     QSizePolicy
 )
-from PyQt5.QtCore import Qt, pyqtSignal, QMimeData, QPoint
-from PyQt5.QtGui import QDrag, QFont, QPainter, QColor
+from PyQt5.QtCore import Qt, QEvent, pyqtSignal, QMimeData, QPoint, QTimer
+from PyQt5.QtGui import QDrag, QFont, QPainter, QColor, QFontMetrics
 
 from .shortcut_item import ShortcutItem
 from .flow_layout import FlowLayout
@@ -85,21 +85,31 @@ class GroupWidget(QFrame):
         main_layout.setSpacing(2)
 
         # 标题栏
-        self.title_bar = QWidget(self._content_widget)
-        self.title_bar.setFixedHeight(26)
-        self.title_bar.setCursor(Qt.OpenHandCursor)
-        title_layout = QHBoxLayout(self.title_bar)
-        title_layout.setContentsMargins(12, 12, 12, 1)
-        title_layout.setSpacing(8)
-
-        self.title_label = QLabel(self.group_name, self.title_bar)
+        # 高度按字体实际高度算：系统缩放（如 150%）会放大 8pt 字体，
+        # 写死的 26px 会把分组名称从上下一并裁掉
         title_font = QFont()
         title_font.setBold(True)
         title_font.setPointSize(8)
-        self.title_label.setFont(title_font)
-        title_layout.addWidget(self.title_label)
+        self._title_margin_top = 12
+        self._title_margin_bottom = 1
+        self._title_height = (self._title_margin_top
+                             + QFontMetrics(title_font).height()
+                             + self._title_margin_bottom)
 
-        title_layout.addStretch()
+        self.title_bar = QWidget(self._content_widget)
+        self.title_bar.setFixedHeight(self._title_height)
+        self.title_bar.setCursor(Qt.OpenHandCursor)
+        title_layout = QHBoxLayout(self.title_bar)
+        title_layout.setContentsMargins(12, self._title_margin_top, 12,
+                                        self._title_margin_bottom)
+        title_layout.setSpacing(8)
+
+        self.title_label = QLabel(self.group_name, self.title_bar)
+        self.title_label.setFont(title_font)
+        # 标签直接占满整行（不再用 addStretch 让它只按 sizeHint 定宽）：
+        # QLabel 的 sizeHint 是创建时按当时 DPI 算的，系统缩放（如 175%）
+        # 下字变大而标签宽度不变，标题末尾就会被裁。占满宽度后与测量无关。
+        title_layout.addWidget(self.title_label, 1)
 
         main_layout.addWidget(self.title_bar)
 
@@ -202,12 +212,47 @@ class GroupWidget(QFrame):
         """更新分组名称"""
         self.group_name = name
         self.title_label.setText(name)
+        self._refit_title()
+
+    def _refit_title(self):
+        """按当前字体（含系统 DPI）重新校准标题栏高度。
+
+        宽度已由标题标签占满整行决定，不再依赖测量；只有高度需要跟随
+        字体实际高度（系统缩放后 8pt 会变大，固定高度会把字上下裁掉）。"""
+        if not self.group_name:
+            return
+        try:
+            fm = QFontMetrics(self.title_label.font())
+            height = (self._title_margin_top + fm.height()
+                      + self._title_margin_bottom)
+            if height != self._title_height:
+                self._title_height = height
+                self.title_bar.setFixedHeight(height)
+                self.updateGeometry()
+        except RuntimeError:
+            pass  # 控件已被销毁（快速刷新时的 deleteLater）
+
+    def changeEvent(self, event):
+        """字体变化（含系统 DPI 下发后 Qt 重算字体）时重新校准标题高度"""
+        super().changeEvent(event)
+        if event.type() == QEvent.FontChange:
+            self._refit_title()
+
+    def showEvent(self, event):
+        """首次显示时按真实 DPI 重新校准标题（见 _refit_title）"""
+        super().showEvent(event)
+        if not getattr(self, "_title_fitted", False):
+            self._title_fitted = True
+            self._refit_title()
+            # 再补一次：等首轮布局/字体真正生效后校准，与“重建分组”等效
+            QTimer.singleShot(0, self._refit_title)
 
     def set_group_width(self, width):
         """设置分组宽度"""
         width = max(MIN_GROUP_WIDTH, int(width))
         self.group_width = width
         self.setFixedWidth(width)
+        self._refit_title()  # 可用宽度变了，标题最小宽度跟着重算
         self.updateGeometry()
 
     def hasHeightForWidth(self):
@@ -216,10 +261,10 @@ class GroupWidget(QFrame):
 
     def heightForWidth(self, width):
         """根据宽度计算需要的高度（标题栏 + flow内容 + 边距 + 间距）"""
-        # 标题栏固定高度 26 + 间距 2 + bottom margin 12 + flow高度
+        # 标题栏（高度随字体，见 _init_ui）+ 间距 2 + bottom margin 12 + flow高度
         flow_width = width
         flow_height = self.flow_layout.heightForWidth(flow_width)
-        return 26 + 2 + 12 + flow_height
+        return self._title_height + 2 + 12 + flow_height
 
     def resizeEvent(self, event):
         """调整大小时同步更新右侧手柄位置"""
